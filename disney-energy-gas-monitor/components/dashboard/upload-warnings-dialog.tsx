@@ -2,10 +2,8 @@
 
 import { Button } from "@/components/ui/button";
 import {
-  CODE_ORDER,
   formatWarningLine,
-  groupWarningsByCode,
-  SECTION_INTRO,
+  sortWarningsForDisplay,
 } from "@/lib/upload-warnings-ui";
 import type { RawCsvWarning } from "@/lib/raw-csv-validation";
 import type { DownloadableAfterWarning } from "@/lib/upload/downloadable-after-warnings";
@@ -46,7 +44,7 @@ export function UploadWarningsDialog({
 
   if (warnings.length === 0) return null;
 
-  const grouped = groupWarningsByCode(warnings);
+  const lines = sortWarningsForDisplay(warnings);
   const rawDownloads = downloadableAfterWarnings.filter((d) => d.kind === "raw");
   const masterDownloads = downloadableAfterWarnings.filter(
     (d) => d.kind === "master",
@@ -63,29 +61,20 @@ export function UploadWarningsDialog({
           Upload completed with warnings
         </h2>
         <p className="mt-1 text-xs text-amber-900/80">
-          Data was processed successfully. Review the items below before relying
-          on affected meters.
+          Data was processed. One line per issue — check these meters if needed.
         </p>
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
-        {CODE_ORDER.map((code) => {
-          const items = grouped.get(code);
-          if (!items?.length) return null;
-          return (
-            <section key={code}>
-              <p className="text-xs leading-snug text-slate-700">
-                {SECTION_INTRO[code]}
-              </p>
-              <ul className="mt-2 space-y-1 text-xs font-mono text-slate-800">
-                {items.map((w, i) => (
-                  <li key={`${w.file}-${w.column}-${i}`} className="break-all">
-                    {formatWarningLine(w)}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          );
-        })}
+        <ul className="space-y-1.5 text-xs text-slate-800">
+          {lines.map((w, i) => (
+            <li
+              key={`${w.code}-${w.file}-${w.column}-${i}`}
+              className="break-words leading-snug"
+            >
+              {formatWarningLine(w)}
+            </li>
+          ))}
+        </ul>
 
         {downloadableAfterWarnings.length > 0 && (
           <section className="rounded-md border border-slate-200 bg-slate-50 p-3">

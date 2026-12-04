@@ -1,20 +1,57 @@
 import type { RawCsvWarning, RawCsvWarningCode } from "@/lib/raw-csv-validation";
 
-const SECTION_INTRO: Record<RawCsvWarningCode, string> = {
-  CUMULATIVE_DECREASE:
-    "Some meter columns show cumulative kWh decreasing between readings (not possible for cumulative meters). Review the listed file and column. Calculations completed using first/last non-empty values.",
-  NEGATIVE_DELTA:
-    "Some columns have a negative daily total (last reading minus first). Review the listed file and column. Calculations still used first/last non-empty values.",
-  LOW_DATA_COUNT:
-    "Some meter columns have fewer readings than expected (data loss). Review the listed file and column. Calculations still completed.",
+/** One-line prefix per warning type (no multi-sentence blocks in the dialog). */
+export const WARNING_ONE_LINER: Record<RawCsvWarningCode, string> = {
+  CUMULATIVE_DECREASE: "Cumulative kWh decreased",
+  NEGATIVE_DELTA: "Negative daily total",
+  LOW_DATA_COUNT: "Low reading count",
 };
 
-const CODE_ORDER: RawCsvWarningCode[] = [
+export const CODE_ORDER: RawCsvWarningCode[] = [
   "CUMULATIVE_DECREASE",
   "NEGATIVE_DELTA",
   "LOW_DATA_COUNT",
 ];
 
+const CODE_RANK = new Map(
+  CODE_ORDER.map((code, index) => [code, index] as const),
+);
+
+function shortenColumnHeader(header: string, maxLen = 52): string {
+  const trimmed = header.trim();
+  if (trimmed.length <= maxLen) return trimmed;
+  return `${trimmed.slice(0, maxLen - 1)}…`;
+}
+
+function lowCountSuffix(detail?: string): string {
+  if (!detail) return "";
+  const m = detail.match(/dataCount=(\d+)/);
+  if (!m) return "";
+  return ` (${m[1]} pts)`;
+}
+
+/** Single-line warning for dialogs (file + column + short reason). */
+export function formatWarningLine(w: RawCsvWarning): string {
+  const reason = WARNING_ONE_LINER[w.code];
+  const col = shortenColumnHeader(w.column);
+  const suffix = w.code === "LOW_DATA_COUNT" ? lowCountSuffix(w.detail) : "";
+  return `${reason}: ${w.file} — ${col}${suffix}`;
+}
+
+export function sortWarningsForDisplay(
+  warnings: RawCsvWarning[],
+): RawCsvWarning[] {
+  return [...warnings].sort((a, b) => {
+    const ra = CODE_RANK.get(a.code) ?? 99;
+    const rb = CODE_RANK.get(b.code) ?? 99;
+    if (ra !== rb) return ra - rb;
+    const fc = a.file.localeCompare(b.file);
+    if (fc !== 0) return fc;
+    return a.column.localeCompare(b.column);
+  });
+}
+
+/** @deprecated Grouped sections removed for #10; kept for tests that import grouping. */
 export function groupWarningsByCode(
   warnings: RawCsvWarning[],
 ): Map<RawCsvWarningCode, RawCsvWarning[]> {
@@ -26,9 +63,3 @@ export function groupWarningsByCode(
   }
   return map;
 }
-
-export function formatWarningLine(w: RawCsvWarning): string {
-  return `${w.file} — column "${w.column}"`;
-}
-
-export { SECTION_INTRO, CODE_ORDER };

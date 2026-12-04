@@ -28,9 +28,10 @@ import { MonthlySummaryPanel } from "@/components/dashboard/monthly-summary-pane
 import { CustomRangeSummaryPanel } from "@/components/dashboard/custom-range-summary-panel";
 import { YearlySummaryPanel } from "@/components/dashboard/yearly-summary-panel";
 import { Badge } from "@/components/ui/badge";
+import { UpdatingOverlay } from "@/components/dashboard/updating-overlay";
+import { SuccessToast } from "@/components/dashboard/success-toast";
 import type { DailyContext } from "@/lib/daily-context";
 import { cn } from "@/lib/utils";
-import { Loader2 } from "lucide-react";
 import { formatIsoRangeShort } from "@/lib/date-display";
 import type { MapZoneEnergyResult } from "@/lib/resort-map/aggregate-energy";
 import { getMapZone } from "@/lib/resort-map/registry";
@@ -125,6 +126,11 @@ export function DashboardPage({
     initialDailyContext,
   );
   const [loading, setLoading] = useState(false);
+  const [masterUploadBusy, setMasterUploadBusy] = useState(false);
+  const [uploadDrivenRefresh, setUploadDrivenRefresh] = useState(false);
+  const [successToastMessage, setSuccessToastMessage] = useState<string | null>(
+    null,
+  );
   const [error, setError] = useState<string | null>(null);
   const [mapZoneSummariesLoading, setMapZoneSummariesLoading] = useState(false);
   const [mapZoneSummaries, setMapZoneSummaries] = useState<
@@ -297,12 +303,28 @@ export function DashboardPage({
     };
   }, [queryString, timePreset, customRangeReady, dataRefreshKey]);
 
+  useEffect(() => {
+    if (uploadDrivenRefresh && !loading) {
+      setUploadDrivenRefresh(false);
+    }
+  }, [uploadDrivenRefresh, loading]);
+
+  const dismissSuccessToast = useCallback(() => {
+    setSuccessToastMessage(null);
+  }, []);
+
   const handleMasterSheetUploaded = useCallback(
     (meta: MasterSheetUploadMeta) => {
+      if (meta.successMessage?.trim()) {
+        setSuccessToastMessage(meta.successMessage.trim());
+      }
+
       if (meta.skipServerRefresh) {
         setDataRefreshKey((key) => key + 1);
         return;
       }
+
+      setUploadDrivenRefresh(true);
 
       const previousMax = dataMaxDate;
       const nextMax = meta.latestDate
@@ -549,15 +571,6 @@ export function DashboardPage({
             >
               {timeFrameBadgeLabel}
             </Badge>
-            {loading && (
-              <Badge
-                variant="secondary"
-                className="gap-1 border-white/30 bg-white/15 text-white"
-              >
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Updating…
-              </Badge>
-            )}
           </div>
         </div>
       </header>
@@ -795,9 +808,19 @@ export function DashboardPage({
           }}
           onReset={handleReset}
           onMasterSheetUploaded={handleMasterSheetUploaded}
+          onMasterUploadBusyChange={setMasterUploadBusy}
         />
         </div>
       </main>
+      <UpdatingOverlay
+        open={masterUploadBusy || (uploadDrivenRefresh && loading)}
+      />
+      {successToastMessage && (
+        <SuccessToast
+          message={successToastMessage}
+          onDismiss={dismissSuccessToast}
+        />
+      )}
       <CustomGraphWorkspaceHost
         queryString={queryString}
         timePreset={timePreset}

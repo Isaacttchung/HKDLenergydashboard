@@ -50,6 +50,7 @@ export interface DailyReportSummaryRow {
   parkKwh: number;
   hotelKwh: number;
   ccpKwh: number;
+  hccpKwh: number;
 }
 
 export interface DailyReportPayload {
@@ -165,6 +166,7 @@ export async function buildDailyReportPayload(
       parkKwh: breakdown.park,
       hotelKwh: breakdown.hotelTotal,
       ccpKwh: breakdown.ccp,
+      hccpKwh: breakdown.hccp,
     },
     yoySentence: yoyPct != null ? buildResortYoYSentence(yoyPct) : null,
     yoyChangePct: yoyPct,

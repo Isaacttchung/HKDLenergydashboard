@@ -44,6 +44,7 @@ interface FilterSidebarProps {
   onClearCustomRange: () => void;
   onReset: () => void;
   onMasterSheetUploaded?: (meta: MasterSheetUploadMeta) => void;
+  onMasterUploadBusyChange?: (busy: boolean) => void;
 }
 
 export function FilterSidebar(props: FilterSidebarProps) {
@@ -91,7 +92,10 @@ export function FilterSidebar(props: FilterSidebarProps) {
 
       <Separator />
 
-      <MasterSheetUpload onUploadSuccess={props.onMasterSheetUploaded} />
+      <MasterSheetUpload
+        onUploadSuccess={props.onMasterSheetUploaded}
+        onUploadBusyChange={props.onMasterUploadBusyChange}
+      />
     </aside>
   );
 }

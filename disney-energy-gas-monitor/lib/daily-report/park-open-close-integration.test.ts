@@ -14,5 +14,6 @@ describe("daily report Park OPEN/CLOSE labels", () => {
     assert.ok(payload);
     assert.equal(payload.currentYearParkOpenCloseLabel, "[Park CLOSE]");
     assert.equal(payload.priorYearParkOpenCloseLabel, "[Park CLOSE]");
+    assert.equal(typeof payload.summaryRow.hccpKwh, "number");
   });
 });

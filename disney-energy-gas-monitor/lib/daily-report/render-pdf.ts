@@ -445,17 +445,18 @@ export async function renderDailyReportPdf(
     );
 
     const summaryCols: TableColumn[] = [
-      { label: "Date", width: 54 },
-      { label: "Avg outdoor temp", width: 62 },
-      { label: "Ballroom utilization", width: 64 },
-      { label: "Hotel occupancy", width: 60 },
+      { label: "Date", width: 52 },
+      { label: "Avg outdoor temp", width: 56 },
+      { label: "Ballroom utilization", width: 58 },
+      { label: "Hotel occupancy", width: 54 },
       {
         label: "Total gas consumption\n(1 unit = 100ft³)",
-        width: 92,
+        width: 88,
       },
-      { label: "Park (kWh)", width: 58 },
-      { label: "Hotel (kWh)", width: 58 },
-      { label: "CCP (kWh)", width: 57 },
+      { label: "Park (kWh)", width: 50 },
+      { label: "Hotel (kWh)", width: 50 },
+      { label: "CCP (kWh)", width: 49 },
+      { label: "HCCP (kWh)", width: 50 },
     ];
 
     const s = payload.summaryRow;
@@ -473,6 +474,7 @@ export async function renderDailyReportPdf(
         formatReportNumber(s.parkKwh),
         formatReportNumber(s.hotelKwh),
         formatReportNumber(s.ccpKwh),
+        formatReportNumber(s.hccpKwh),
       ],
     ]);
 

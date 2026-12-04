@@ -2,7 +2,7 @@
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { Loader2, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { DuplicateDateDialog } from "@/components/dashboard/duplicate-date-dialog";
 import { ModeCUploadWarningDialog } from "@/components/dashboard/mode-c-upload-warning-dialog";
 import { OutOfOrderUploadDialog } from "@/components/dashboard/out-of-order-upload-dialog";
@@ -50,6 +50,7 @@ interface HostDataStatus {
 
 interface MasterSheetUploadProps {
   onUploadSuccess?: (meta: MasterSheetUploadMeta) => void;
+  onUploadBusyChange?: (busy: boolean) => void;
 }
 
 const uploadFileListClass =
@@ -60,7 +61,10 @@ const uploadFileNameClass =
 
 type PasswordGatePurpose = "edit-excel" | "upload-files" | "upload-pick";
 
-export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
+export function MasterSheetUpload({
+  onUploadSuccess,
+  onUploadBusyChange,
+}: MasterSheetUploadProps) {
   const inputId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [requiresToken, setRequiresToken] = useState(false);
@@ -74,7 +78,6 @@ export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
   const passwordFilePickerHostRef = useRef<HTMLDivElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hostStatus, setHostStatus] = useState<HostDataStatus | null>(null);
   const [postUploadWarnings, setPostUploadWarnings] = useState<RawCsvWarning[]>(
@@ -155,6 +158,17 @@ export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
   useEffect(() => {
     loadStatus();
   }, [loadStatus]);
+
+  const uploadInFlight =
+    uploading ||
+    replacingDuplicate ||
+    confirmingOutOfOrder ||
+    confirmingGasPreflight ||
+    confirmingModeCWarning;
+
+  useEffect(() => {
+    onUploadBusyChange?.(uploadInFlight);
+  }, [uploadInFlight, onUploadBusyChange]);
 
   const clearUploadActionToken = useCallback(() => {
     uploadActionTokenRef.current = null;
@@ -241,7 +255,6 @@ export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
       setUploading(true);
     }
     setError(null);
-    setMessage(null);
 
     const form = new FormData();
     for (const file of files) {
@@ -365,10 +378,9 @@ export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
       passwordPurposeRef.current = null;
 
       const saved = (json.saved as string[]).join(", ");
-      setMessage(
+      const successMessage =
         (json.message as string | undefined) ??
-          `Saved: ${saved}. Refreshing dashboard…`,
-      );
+        `Saved: ${saved}. Refreshing dashboard…`;
 
       const warnings = (json.warnings as RawCsvWarning[] | undefined) ?? [];
       const downloads =
@@ -416,12 +428,14 @@ export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
         onUploadSuccess?.({
           latestDate: (json.latestDate as string | null | undefined) ?? null,
           earliestDate: (json.earliestDate as string | null | undefined) ?? null,
+          successMessage,
         });
       } else if (json.mode === "mobile_fuels") {
         onUploadSuccess?.({
           latestDate: null,
           earliestDate: null,
           skipServerRefresh: true,
+          successMessage,
         });
       }
     } catch {
@@ -784,17 +798,6 @@ export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
           </p>
         )}
 
-      {uploading && (
-        <p className="flex items-center gap-2 text-xs text-slate-600">
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          Uploading…
-        </p>
-      )}
-      {message && (
-        <p className="text-xs text-green-700" role="status">
-          {message}
-        </p>
-      )}
       {error && (
         <p className="text-xs text-red-600" role="alert">
           {error}
@@ -936,11 +939,11 @@ export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
         requiresUploadPassword={requiresToken}
         open={gasManualDialogOpen}
         onCompleted={(msg) => {
-          setMessage(msg);
           loadStatus();
           onUploadSuccess?.({
             latestDate: hostStatus?.latestReportDate ?? null,
             earliestDate: null,
+            successMessage: msg,
           });
         }}
         onDismiss={() => {

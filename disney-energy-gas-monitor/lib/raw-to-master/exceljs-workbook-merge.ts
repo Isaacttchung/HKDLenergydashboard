@@ -15,6 +15,7 @@ import {
   patchWorksheetAutoFilterGrowRowsOnly,
   removeWorksheetAutoFilter,
 } from "@/lib/raw-to-master/exceljs-worksheet-autofilter";
+import { stripCalcChainFromPackage } from "@/lib/raw-to-master/exceljs-calc-chain-strip";
 import {
   isPowerSolarMasterWorkbook,
   patchPowerSolarHostedTableRanges,
@@ -218,8 +219,8 @@ export async function mergeWorkbookFromPristine(
     out.file("xl/sharedStrings.xml", buildSharedStringsXml(pristineStrings));
   }
 
-  // Stale calcChain + new formulas on edited sheets triggers repair; rebuild on open.
-  out.remove("xl/calcChain.xml");
+  // Stale calcChain + new formulas on edited sheets triggers repair; strip part + metadata.
+  await stripCalcChainFromPackage(out);
 
   if (workbookXml) {
     out.file("xl/workbook.xml", workbookXml);
