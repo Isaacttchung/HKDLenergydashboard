@@ -153,6 +153,7 @@ export function MasterSheetUpload({
     latestDate: string | null;
     earliestDate: string | null;
   } | null>(null);
+  const warningsDismissHandledRef = useRef(false);
   const [gasManualBusy, setGasManualBusy] = useState(false);
 
   const loadStatus = useCallback(() => {
@@ -445,6 +446,7 @@ export function MasterSheetUpload({
         lastRawUploadMetaRef.current = null;
       }
       if (warnings.length > 0) {
+        warningsDismissHandledRef.current = false;
         setPostUploadWarnings(warnings);
         setDownloadableAfterWarnings(downloads);
         setWarningsDialogOpen(true);
@@ -1003,16 +1005,29 @@ export function MasterSheetUpload({
         uploadToken={uploadToken}
         open={warningsDialogOpen}
         onDismiss={() => {
+          if (warningsDismissHandledRef.current) return;
+          warningsDismissHandledRef.current = true;
           setWarningsDialogOpen(false);
           const pending = pendingGasManualRef.current;
+          pendingGasManualRef.current = null;
+          setPostUploadWarnings([]);
+          setDownloadableAfterWarnings([]);
           if (pending) {
             pinUploadTokenForFollowUpSteps(
               lastUploadAuthTokenRef.current || uploadToken || "",
             );
-            setGasManualEntry(pending);
-            setGasManualDialogOpen(true);
-            pendingGasManualRef.current = null;
+            const openGasManual = () => {
+              setGasManualEntry(pending);
+              setGasManualDialogOpen(true);
+              warningsDismissHandledRef.current = false;
+            };
+            if (typeof window !== "undefined") {
+              window.requestAnimationFrame(openGasManual);
+            } else {
+              openGasManual();
+            }
           } else {
+            warningsDismissHandledRef.current = false;
             clearUploadActionToken();
           }
         }}

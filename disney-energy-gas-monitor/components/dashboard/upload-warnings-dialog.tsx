@@ -32,6 +32,7 @@ export function UploadWarningsDialog({
   onDismiss,
 }: UploadWarningsDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const closingFromEffectRef = useRef(false);
 
   useEffect(() => {
     const el = dialogRef.current;
@@ -39,9 +40,20 @@ export function UploadWarningsDialog({
     if (open && warnings.length > 0) {
       if (!el.open) el.showModal();
     } else if (el.open) {
+      closingFromEffectRef.current = true;
       el.close();
+      closingFromEffectRef.current = false;
     }
   }, [open, warnings.length]);
+
+  const handleDismiss = () => {
+    onDismiss();
+  };
+
+  const handleDialogClose = () => {
+    if (closingFromEffectRef.current) return;
+    onDismiss();
+  };
 
   if (warnings.length === 0) return null;
 
@@ -55,7 +67,7 @@ export function UploadWarningsDialog({
     <dialog
       ref={dialogRef}
       className="fixed left-1/2 top-1/2 z-50 max-h-[85vh] w-[min(32rem,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 rounded-lg border border-amber-200 bg-white p-0 shadow-xl backdrop:bg-black/40 open:flex open:flex-col"
-      onClose={onDismiss}
+      onClose={handleDialogClose}
     >
       <div className="border-b border-amber-100 bg-amber-50 px-4 py-3">
         <h2 className="text-sm font-semibold text-amber-950">
@@ -132,7 +144,7 @@ export function UploadWarningsDialog({
         )}
       </div>
       <div className="border-t border-brand-border px-4 py-3">
-        <Button type="button" size="sm" className="w-full" onClick={onDismiss}>
+        <Button type="button" size="sm" className="w-full" onClick={handleDismiss}>
           Dismiss
         </Button>
       </div>
