@@ -26,7 +26,12 @@ import {
   RAW_CONVERSION_HCCP_GAS_CAPACITY_CSV,
   RAW_CONVERSION_TOTAL_FILES,
 } from "@/lib/upload/batch-classifier";
+import { StagedUploadQueuePanel } from "@/components/dashboard/staged-upload-queue-panel";
 import { UploadPasswordDialog } from "@/components/dashboard/upload-password-dialog";
+import {
+  mergeStagedUploadFiles,
+  stagedUploadFileKey,
+} from "@/lib/upload/staged-upload-queue";
 import { ExcelEditorComingSoonDialog } from "@/components/dashboard/excel-editor-coming-soon-dialog";
 import { ExcelEditorPickerDialog } from "@/components/dashboard/excel-editor-picker-dialog";
 import { Top10MasterEditorDialog } from "@/components/dashboard/top-10-master-editor-dialog";
@@ -59,7 +64,11 @@ const uploadFileListClass =
 const uploadFileNameClass =
   "font-mono text-[13px] leading-snug text-slate-800 break-words";
 
-type PasswordGatePurpose = "edit-excel" | "upload-files" | "upload-pick";
+type PasswordGatePurpose =
+  | "edit-excel"
+  | "upload-files"
+  | "upload-pick"
+  | "upload-commit";
 
 export function MasterSheetUpload({
   onUploadSuccess,
@@ -88,6 +97,8 @@ export function MasterSheetUpload({
     DownloadableAfterWarning[]
   >([]);
   const pendingUploadRef = useRef<File[] | null>(null);
+  const stagedFilesRef = useRef<File[]>([]);
+  const [stagedFiles, setStagedFiles] = useState<File[]>([]);
   const [duplicateDateOpen, setDuplicateDateOpen] = useState(false);
   const [duplicateDate, setDuplicateDate] = useState<string | null>(null);
   const [duplicateDateMessage, setDuplicateDateMessage] = useState<string | null>(
@@ -169,6 +180,30 @@ export function MasterSheetUpload({
   useEffect(() => {
     onUploadBusyChange?.(uploadInFlight);
   }, [uploadInFlight, onUploadBusyChange]);
+
+  useEffect(() => {
+    stagedFilesRef.current = stagedFiles;
+  }, [stagedFiles]);
+
+  const stageFiles = useCallback((incoming: FileList | File[]) => {
+    const next = mergeStagedUploadFiles(
+      stagedFilesRef.current,
+      Array.from(incoming),
+    );
+    setStagedFiles(next);
+    setError(null);
+  }, []);
+
+  const removeStagedFile = useCallback((filename: string) => {
+    const key = stagedUploadFileKey(filename);
+    setStagedFiles((prev) =>
+      prev.filter((file) => stagedUploadFileKey(file.name) !== key),
+    );
+  }, []);
+
+  const clearStagedFiles = useCallback(() => {
+    setStagedFiles([]);
+  }, []);
 
   const clearUploadActionToken = useCallback(() => {
     uploadActionTokenRef.current = null;
@@ -376,6 +411,7 @@ export function MasterSheetUpload({
       setPasswordDialogOpen(false);
       setPasswordPurpose(null);
       passwordPurposeRef.current = null;
+      setStagedFiles([]);
 
       const saved = (json.saved as string[]).join(", ");
       const successMessage =
@@ -447,6 +483,18 @@ export function MasterSheetUpload({
       setConfirmingGasPreflight(false);
       setConfirmingModeCWarning(false);
     }
+  };
+
+  const commitStagedUpload = () => {
+    const batch = stagedFilesRef.current;
+    if (!batch.length) return;
+    const token =
+      uploadActionTokenRef.current?.trim() ?? uploadToken.trim();
+    if (requiresToken && !token) {
+      openPasswordGate("upload-commit");
+      return;
+    }
+    void uploadFiles(batch);
   };
 
   const handleDuplicateReplace = () => {
@@ -553,25 +601,32 @@ export function MasterSheetUpload({
         pinUploadTokenForFollowUpSteps(trimmed);
         const pending = pendingUploadRef.current;
         pendingUploadRef.current = null;
-        if (pending?.length) void uploadFiles(pending, undefined, trimmed);
+        if (pending?.length) stageFiles(pending);
       } else if (purpose === "upload-pick") {
         pinUploadTokenForFollowUpSteps(trimmed);
         uploadActionTokenRef.current = trimmed;
         const pendingPick = pendingPickAwaitingAuthRef.current;
         pendingPickAwaitingAuthRef.current = null;
         if (pendingPick?.length) {
-          void uploadFiles(pendingPick, undefined, trimmed);
+          stageFiles(pendingPick);
           setPasswordDialogOpen(false);
         }
+      } else if (purpose === "upload-commit") {
+        pinUploadTokenForFollowUpSteps(trimmed);
+        const batch = stagedFilesRef.current;
+        if (batch.length) void uploadFiles(batch, undefined, trimmed);
+        setPasswordDialogOpen(false);
       }
     },
-    [passwordPurpose],
+    [passwordPurpose, stageFiles],
   );
 
   const passwordDialogDescription =
     passwordPurpose === "edit-excel"
       ? "Enter the host upload password before choosing a workbook to edit."
-      : "Enter the host upload password before files are sent to the dropbox.";
+      : passwordPurpose === "upload-commit"
+        ? "Enter the host upload password before the staged files are uploaded."
+        : "Enter the host upload password before adding files to the queue.";
 
   return (
     <div className="space-y-3">
@@ -580,9 +635,9 @@ export function MasterSheetUpload({
           Excel/Raw Data Dropbox
         </h3>
         <p className="mt-1 text-xs text-slate-500">
-          Drop updated Excel files here. They replace files in{" "}
-          <code className="text-[11px]">data/master-sheets</code> on the PC
-          running this app.
+          Add files in one or more batches, then click{" "}
+          <span className="font-medium">Upload</span>. Saved files replace data on
+          the PC running this app.
         </p>
       </div>
 
@@ -618,7 +673,7 @@ export function MasterSheetUpload({
           accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv"
           multiple
           tabIndex={-1}
-          disabled={uploading}
+          disabled={uploadInFlight}
           onChange={(e) => {
             const picked = e.target.files;
             if (!picked?.length) return;
@@ -627,7 +682,7 @@ export function MasterSheetUpload({
             if (requiresToken && !actionToken) {
               pendingPickAwaitingAuthRef.current = files;
             } else {
-              void uploadFiles(picked, undefined, actionToken ?? undefined);
+              stageFiles(picked);
               if (passwordDialogOpen) {
                 setPasswordDialogOpen(false);
                 passwordPurposeRef.current = null;
@@ -641,7 +696,7 @@ export function MasterSheetUpload({
       <label
         htmlFor={requiresToken ? undefined : inputId}
         onClick={(e) => {
-          if (uploading) return;
+          if (uploadInFlight) return;
           if (requiresToken) {
             e.preventDefault();
             openPasswordGate("upload-pick");
@@ -655,7 +710,7 @@ export function MasterSheetUpload({
         onDrop={(e) => {
           e.preventDefault();
           setDragOver(false);
-          if (uploading) return;
+          if (uploadInFlight) return;
           const dropped = e.dataTransfer.files;
           if (dropped.length === 0) return;
           if (requiresToken) {
@@ -663,22 +718,33 @@ export function MasterSheetUpload({
             openPasswordGate("upload-files");
             return;
           }
-          void uploadFiles(dropped);
+          stageFiles(dropped);
         }}
         className={cn(
           "flex cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed px-3 py-10 text-center transition-colors",
           dragOver
             ? "border-brand bg-brand-light/80"
             : "border-brand-border bg-brand-light/30 hover:bg-brand-light/60",
-          uploading && "pointer-events-none opacity-60",
+          uploadInFlight && "pointer-events-none opacity-60",
         )}
       >
         <Upload className="h-6 w-6 text-brand-muted" />
         <span className="text-xs font-medium text-slate-700">
-          Option A ({RAW_CONVERSION_TOTAL_FILES} raw files), Option B (4 master
-          excels), or Option C (mobile gasoline/diesel workbook)
+          Click or drop to add files — Option A, B, or C
+        </span>
+        <span className="text-[11px] text-slate-500">
+          Use Upload below when the batch is complete
         </span>
       </label>
+
+      <StagedUploadQueuePanel
+        files={stagedFiles}
+        disabled={uploadInFlight}
+        uploading={uploadInFlight}
+        onRemove={removeStagedFile}
+        onClear={clearStagedFiles}
+        onUpload={commitStagedUpload}
+      />
 
       <div className="space-y-2">
         <details className="rounded-md border border-brand-border bg-white/80 px-3 py-2.5 text-sm text-slate-600">
@@ -686,7 +752,8 @@ export function MasterSheetUpload({
             Option A: Raw conversion — {RAW_CONVERSION_TOTAL_FILES} files
           </summary>
           <p className="mt-2 text-xs leading-snug text-slate-500">
-            Drop these together. All IVU CSVs must share the same{" "}
+            Stage all {RAW_CONVERSION_TOTAL_FILES} files (several picker/drop
+            sessions OK), then Upload. All IVU CSVs must share the same{" "}
             <code className="text-xs">Timestamp</code> day.
           </p>
           <p className="mt-3 text-sm font-medium text-slate-700">26 IVU CSVs</p>
@@ -721,10 +788,9 @@ export function MasterSheetUpload({
             files
           </summary>
           <p className="mt-2 text-xs leading-snug text-slate-500">
-            Upload one to four masters to fix the current host date, or all four
-            to roll forward to a newer EMS day. Each file must still include every
-            date through the host latest — shorter workbooks are rejected so newer
-            days are not wiped.
+            Stage one to four masters (or all four), then Upload. Each file must
+            include every date through the host latest — shorter workbooks are
+            rejected so newer days are not wiped.
           </p>
           <ul className={cn("mt-3", uploadFileListClass)}>
             {EXPECTED_MASTER_SHEET_FILES.map((name) => (
@@ -740,8 +806,8 @@ export function MasterSheetUpload({
             Option C: Mobile fuels &amp; utilities — 1 or 2 workbooks
           </summary>
           <p className="mt-2 text-xs leading-snug text-slate-500">
-            Upload one or both workbooks (no EMS CSVs or master sheets in the same
-            batch). No Edit Excel for these files.
+            Stage one or both workbooks, then Upload (no EMS CSVs or master sheets in
+            the same batch). No Edit Excel for these files.
           </p>
           <ul className={cn("mt-3", uploadFileListClass)}>
             <li className={uploadFileNameClass}>
