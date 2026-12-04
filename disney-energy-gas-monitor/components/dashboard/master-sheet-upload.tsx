@@ -149,6 +149,11 @@ export function MasterSheetUpload({
   const [gasManualSessionToken, setGasManualSessionToken] = useState("");
   const pendingGasManualRef = useRef<GasManualEntryRequest | null>(null);
   const lastUploadAuthTokenRef = useRef("");
+  const lastRawUploadMetaRef = useRef<{
+    latestDate: string | null;
+    earliestDate: string | null;
+  } | null>(null);
+  const [gasManualBusy, setGasManualBusy] = useState(false);
 
   const loadStatus = useCallback(() => {
     fetch("/api/master-sheets/upload")
@@ -175,7 +180,8 @@ export function MasterSheetUpload({
     replacingDuplicate ||
     confirmingOutOfOrder ||
     confirmingGasPreflight ||
-    confirmingModeCWarning;
+    confirmingModeCWarning ||
+    gasManualBusy;
 
   useEffect(() => {
     onUploadBusyChange?.(uploadInFlight);
@@ -428,6 +434,16 @@ export function MasterSheetUpload({
           ? (json.gasManualEntry as GasManualEntryRequest)
           : null;
       pendingGasManualRef.current = gasEntry;
+      const deferDashboardUntilGasManual =
+        json.mode === "raw" && gasEntry != null;
+      if (deferDashboardUntilGasManual) {
+        lastRawUploadMetaRef.current = {
+          latestDate: (json.latestDate as string | null | undefined) ?? null,
+          earliestDate: (json.earliestDate as string | null | undefined) ?? null,
+        };
+      } else {
+        lastRawUploadMetaRef.current = null;
+      }
       if (warnings.length > 0) {
         setPostUploadWarnings(warnings);
         setDownloadableAfterWarnings(downloads);
@@ -461,11 +477,14 @@ export function MasterSheetUpload({
               (json.extraSpreadsheetFiles as string[] | undefined) ?? [],
           });
         }
-        onUploadSuccess?.({
-          latestDate: (json.latestDate as string | null | undefined) ?? null,
-          earliestDate: (json.earliestDate as string | null | undefined) ?? null,
-          successMessage,
-        });
+        if (!deferDashboardUntilGasManual) {
+          onUploadSuccess?.({
+            latestDate: (json.latestDate as string | null | undefined) ?? null,
+            earliestDate:
+              (json.earliestDate as string | null | undefined) ?? null,
+            successMessage,
+          });
+        }
       } else if (json.mode === "mobile_fuels") {
         onUploadSuccess?.({
           latestDate: null,
@@ -1004,13 +1023,17 @@ export function MasterSheetUpload({
         uploadToken={gasManualSessionToken || uploadToken}
         requiresUploadPassword={requiresToken}
         open={gasManualDialogOpen}
+        onBusyChange={setGasManualBusy}
         onCompleted={(msg) => {
+          const meta = lastRawUploadMetaRef.current;
           loadStatus();
           onUploadSuccess?.({
-            latestDate: hostStatus?.latestReportDate ?? null,
-            earliestDate: null,
+            latestDate:
+              meta?.latestDate ?? hostStatus?.latestReportDate ?? null,
+            earliestDate: meta?.earliestDate ?? null,
             successMessage: msg,
           });
+          lastRawUploadMetaRef.current = null;
         }}
         onDismiss={() => {
           setGasManualDialogOpen(false);

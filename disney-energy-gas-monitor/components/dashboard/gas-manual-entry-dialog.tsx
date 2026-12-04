@@ -28,6 +28,7 @@ interface GasManualEntryDialogProps {
   open: boolean;
   onCompleted: (message: string) => void;
   onDismiss: () => void;
+  onBusyChange?: (busy: boolean) => void;
 }
 
 const FIELDS = [
@@ -47,6 +48,7 @@ export function GasManualEntryDialog({
   open,
   onCompleted,
   onDismiss,
+  onBusyChange,
 }: GasManualEntryDialogProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const formId = useId();
@@ -102,6 +104,10 @@ export function GasManualEntryDialog({
   }, [values.dlhOccupancy, values.delOccupancy, values.dhhOccupancy]);
 
   if (!request) return null;
+
+  useEffect(() => {
+    onBusyChange?.(saving);
+  }, [saving, onBusyChange]);
 
   const handleSubmit = async () => {
     setSaving(true);

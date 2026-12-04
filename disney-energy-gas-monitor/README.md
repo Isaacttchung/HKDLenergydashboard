@@ -228,7 +228,7 @@ Conversion **completes** and the dashboard **updates** even when warnings fire. 
 
 | Warning | Meaning |
 |---------|---------|
-| **LOW_DATA_COUNT** | Fewer than 70 data rows between first and last reading for a column (possible gaps) |
+| **LOW_DATA_COUNT** | **Data loss detected** — fewer than 70 data rows between first and last reading for a column (possible gaps) |
 | **CUMULATIVE_DECREASE** | Cumulative kWh decreased row-to-row (equal is OK) |
 | **NEGATIVE_DELTA** | Daily total (last − first non-empty) is negative |
 

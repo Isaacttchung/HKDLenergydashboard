@@ -2,9 +2,10 @@
 
 import { Button } from "@/components/ui/button";
 import {
-  formatWarningLine,
-  sortWarningsForDisplay,
+  formatWarningLineParts,
+  uniqueWarningsForDisplay,
 } from "@/lib/upload-warnings-ui";
+import { cn } from "@/lib/utils";
 import type { RawCsvWarning } from "@/lib/raw-csv-validation";
 import type { DownloadableAfterWarning } from "@/lib/upload/downloadable-after-warnings";
 import { useEffect, useRef } from "react";
@@ -44,7 +45,7 @@ export function UploadWarningsDialog({
 
   if (warnings.length === 0) return null;
 
-  const lines = sortWarningsForDisplay(warnings);
+  const lines = uniqueWarningsForDisplay(warnings);
   const rawDownloads = downloadableAfterWarnings.filter((d) => d.kind === "raw");
   const masterDownloads = downloadableAfterWarnings.filter(
     (d) => d.kind === "master",
@@ -65,15 +66,27 @@ export function UploadWarningsDialog({
         </p>
       </div>
       <div className="flex-1 overflow-y-auto px-4 py-3 space-y-4">
-        <ul className="space-y-1.5 text-xs text-slate-800">
-          {lines.map((w, i) => (
-            <li
-              key={`${w.code}-${w.file}-${w.column}-${i}`}
-              className="break-words leading-snug"
-            >
-              {formatWarningLine(w)}
-            </li>
-          ))}
+        <ul className="space-y-1.5 text-xs leading-snug">
+          {lines.map((w, i) => {
+            const { reason, tail, emphasis } = formatWarningLineParts(w);
+            return (
+              <li
+                key={`${w.code}-${w.file}-${w.column}-${i}`}
+                className="break-words"
+              >
+                <span
+                  className={cn(
+                    emphasis === "danger"
+                      ? "font-medium text-red-700"
+                      : "font-medium text-slate-800",
+                  )}
+                >
+                  {reason}
+                </span>
+                <span className="text-slate-900">{tail}</span>
+              </li>
+            );
+          })}
         </ul>
 
         {downloadableAfterWarnings.length > 0 && (

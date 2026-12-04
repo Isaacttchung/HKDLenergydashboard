@@ -4,7 +4,7 @@ import type { RawCsvWarning, RawCsvWarningCode } from "@/lib/raw-csv-validation"
 export const WARNING_ONE_LINER: Record<RawCsvWarningCode, string> = {
   CUMULATIVE_DECREASE: "Cumulative kWh decreased",
   NEGATIVE_DELTA: "Negative daily total",
-  LOW_DATA_COUNT: "Low reading count",
+  LOW_DATA_COUNT: "Data loss detected",
 };
 
 export const CODE_ORDER: RawCsvWarningCode[] = [
@@ -30,12 +30,48 @@ function lowCountSuffix(detail?: string): string {
   return ` (${m[1]} pts)`;
 }
 
-/** Single-line warning for dialogs (file + column + short reason). */
-export function formatWarningLine(w: RawCsvWarning): string {
+export type WarningLineEmphasis = "default" | "danger";
+
+/** Label + meter/column tail for styled dialog rows. */
+export function formatWarningLineParts(w: RawCsvWarning): {
+  reason: string;
+  tail: string;
+  emphasis: WarningLineEmphasis;
+} {
   const reason = WARNING_ONE_LINER[w.code];
   const col = shortenColumnHeader(w.column);
   const suffix = w.code === "LOW_DATA_COUNT" ? lowCountSuffix(w.detail) : "";
-  return `${reason}: ${w.file} — ${col}${suffix}`;
+  return {
+    reason: `${reason}:`,
+    tail: ` ${w.file} — ${col}${suffix}`,
+    emphasis: w.code === "CUMULATIVE_DECREASE" ? "default" : "danger",
+  };
+}
+
+/** Single-line warning for dialogs (file + column + short reason). */
+export function formatWarningLine(w: RawCsvWarning): string {
+  const { reason, tail } = formatWarningLineParts(w);
+  return `${reason}${tail}`;
+}
+
+/** Drop exact duplicates; collapse rows that render identically (truncated column names). */
+export function uniqueWarningsForDisplay(
+  warnings: RawCsvWarning[],
+): RawCsvWarning[] {
+  const sorted = sortWarningsForDisplay(warnings);
+  const seenColumn = new Set<string>();
+  const seenLine = new Set<string>();
+  const out: RawCsvWarning[] = [];
+  for (const w of sorted) {
+    const columnKey = `${w.code}|${w.file}|${w.column}`;
+    if (seenColumn.has(columnKey)) continue;
+    seenColumn.add(columnKey);
+    const line = formatWarningLine(w);
+    if (seenLine.has(line)) continue;
+    seenLine.add(line);
+    out.push(w);
+  }
+  return out;
 }
 
 export function sortWarningsForDisplay(
