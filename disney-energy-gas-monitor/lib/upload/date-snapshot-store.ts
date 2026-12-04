@@ -58,15 +58,17 @@ export async function saveMasterSnapshotForDate(
 ): Promise<void> {
   const dir = mastersDir(reportDate);
   await mkdir(dir, { recursive: true });
-  for (const name of EXPECTED_MASTER_SHEET_FILES) {
-    const src = path.join(MASTER_SHEETS_DIR, name);
-    try {
-      await access(src);
-    } catch {
-      continue;
-    }
-    await copyFile(src, path.join(dir, name));
-  }
+  await Promise.all(
+    EXPECTED_MASTER_SHEET_FILES.map(async (name) => {
+      const src = path.join(MASTER_SHEETS_DIR, name);
+      try {
+        await access(src);
+      } catch {
+        return;
+      }
+      await copyFile(src, path.join(dir, name));
+    }),
+  );
 }
 
 export async function snapshotExistsForDate(

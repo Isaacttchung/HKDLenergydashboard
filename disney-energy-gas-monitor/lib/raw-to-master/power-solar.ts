@@ -46,6 +46,7 @@ export interface PowerSolarConversionInput {
   rawCsvByLogicalId: Record<string, string>;
   masterWorkbookPath: string;
   feedInTariffPath: string;
+  feedInLookup?: FeedInTariffLookup;
 }
 
 export interface PowerSolarConversionResult {
@@ -192,8 +193,11 @@ export async function convertPowerSolarMaster(
     );
   }
 
-  const feedInBuffer = await readFile(input.feedInTariffPath);
-  const feedIn = FeedInTariffLookup.fromBuffer(feedInBuffer);
+  const feedIn = input.feedInLookup
+    ? input.feedInLookup
+    : FeedInTariffLookup.fromBuffer(
+        await readFile(input.feedInTariffPath),
+      );
 
   const workbook = await loadExcelWorkbook(input.masterWorkbookPath);
   const meterValues = computeMeterValues(

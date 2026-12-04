@@ -44,6 +44,7 @@ import { buildDownloadableAfterWarnings } from "@/lib/upload/downloadable-after-
 import { validateRawBatchDateConsistency } from "@/lib/upload/raw-conversion-guards";
 import { resolveExpectedMasterSheetFilename } from "@/lib/master-sheets-config";
 import type { DownloadableAfterWarning } from "@/lib/upload/downloadable-after-warnings";
+import { FeedInTariffLookup } from "@/lib/raw-to-master/feed-in-tariff-lookup";
 
 const MAX_BYTES = 40 * 1024 * 1024;
 
@@ -76,6 +77,8 @@ export interface RawUploadStubResult {
   logicalIds: string[];
   downloadableAfterWarnings: DownloadableAfterWarning[];
   message: string;
+  reportDate: string;
+  latestDate: string;
   gasManualEntry?: GasManualEntryPrompt;
 }
 
@@ -224,14 +227,15 @@ export async function handleRawConversionUpload(
   await mkdir(RAW_DATA_DIR, { recursive: true });
   await mkdir(MASTER_SHEETS_DIR, { recursive: true });
 
-  for (const [, { filename, content }] of byLogicalId) {
-    await writeFile(path.join(RAW_DATA_DIR, filename), content, "utf-8");
-  }
-
-  await writeFile(
-    path.join(MASTER_SHEETS_DIR, RAW_CONVERSION_FEED_IN_MASTER),
-    feedInFile.buffer,
-  );
+  await Promise.all([
+    ...[...byLogicalId.values()].map(({ filename, content }) =>
+      writeFile(path.join(RAW_DATA_DIR, filename), content, "utf-8"),
+    ),
+    writeFile(
+      path.join(MASTER_SHEETS_DIR, RAW_CONVERSION_FEED_IN_MASTER),
+      feedInFile.buffer,
+    ),
+  ]);
 
   const csvContents = [...byLogicalId.entries()].map(([logicalId, { content }]) => ({
     logicalId,
@@ -278,15 +282,86 @@ export async function handleRawConversionUpload(
     }
   }
 
-  try {
-    await convertTop10Master({
-      dataDate: reportDate,
-      rawCsvByLogicalId,
-      masterWorkbookPath: top10Path,
-      feedInTariffPath: feedInPath,
-      replaceExisting: options.replaceExisting ?? false,
+  const feedInLookup = FeedInTariffLookup.fromBuffer(feedInFile.buffer);
+  const skipGas = options.skipGasConversion === true;
+  const outdoorAirTempC = outdoorAirTempFromDaily1Csv(rawCsvByLogicalId);
+
+  const warningsPromise = Promise.resolve(
+    validateRawCsvBatch(
+      csvContents.map(({ logicalId, content }) => ({
+        filename: logicalId,
+        content,
+      })),
+    ),
+  );
+
+  const runGasConversion = async (): Promise<{
+    summary: string;
+    gasManualEntry?: GasManualEntryPrompt;
+  }> => {
+    const archiveMeta = await saveHccpGasCapacityUpload(hccpGasCapacity!.content);
+    const pruned = await pruneHccpGasCapacityArchive(emsBatchDataDate);
+    const gasConsumptionDate = reportDate;
+    if (skipGas) {
+      return {
+        summary: ` HCCP Gas Capacity archived (${archiveMeta.filename}${pruned.length > 0 ? `; pruned ${pruned.join(", ")}` : ""}); gas conversion skipped.`,
+      };
+    }
+    if (outdoorAirTempC === null) {
+      throw new Error(
+        "Could not compute outdoor air temperature from CCP+HCCP Daily1 (column BY)",
+      );
+    }
+    const capacityTexts = await loadHccpGasCapacityCsvTextsForConsumption(
+      gasConsumptionDate,
+      hccpGasCapacity!.content,
+    );
+    const allCapacityTexts = [
+      ...capacityTexts,
+      ...(options.capacitySupplementTexts ?? []),
+    ];
+    const gasResult = await convertHccpGasMaster({
+      capacityCsvTexts: allCapacityTexts,
+      masterWorkbookPath: gasMasterPath,
+      consumptionDate: gasConsumptionDate,
+      outdoorAirTempC,
     });
-  } catch (error) {
+    return {
+      summary: ` Gas master ${gasConsumptionDate}: M1 ${gasResult.meter1}, M2 ${gasResult.meter2}, total ${gasResult.gasConsumptionUnits} units (archived ${archiveMeta.filename}${pruned.length > 0 ? `; pruned ${pruned.join(", ")}` : ""}).`,
+      gasManualEntry: {
+        consumptionDate: gasConsumptionDate,
+        required: true,
+      },
+    };
+  };
+
+  const [conversionResults, warnings] = await Promise.all([
+    Promise.allSettled([
+      convertTop10Master({
+        dataDate: reportDate,
+        rawCsvByLogicalId,
+        masterWorkbookPath: top10Path,
+        feedInTariffPath: feedInPath,
+        feedInLookup,
+        replaceExisting: options.replaceExisting ?? false,
+      }),
+      convertPowerSolarMaster({
+        dataDate: reportDate,
+        rawCsvByLogicalId,
+        masterWorkbookPath: powerSolarPath,
+        feedInTariffPath: feedInPath,
+        feedInLookup,
+      }),
+      runGasConversion(),
+    ]),
+    warningsPromise,
+  ]);
+  const top10Settled = conversionResults[0];
+  const powerSettled = conversionResults[1];
+  const gasSettled = conversionResults[2];
+
+  if (top10Settled.status === "rejected") {
+    const error = top10Settled.reason;
     if (error instanceof Top10ConversionError) {
       return {
         ok: false,
@@ -307,14 +382,8 @@ export async function handleRawConversionUpload(
     return { ok: false, status: 400, body: { error: message } };
   }
 
-  try {
-    await convertPowerSolarMaster({
-      dataDate: reportDate,
-      rawCsvByLogicalId,
-      masterWorkbookPath: powerSolarPath,
-      feedInTariffPath: feedInPath,
-    });
-  } catch (error) {
+  if (powerSettled.status === "rejected") {
+    const error = powerSettled.reason;
     const message =
       error instanceof Error ? error.message : "Power_Solar conversion failed";
     return {
@@ -324,49 +393,8 @@ export async function handleRawConversionUpload(
     };
   }
 
-  let gasConversionSummary = "";
-  let gasConsumptionDate = "";
-  let gasManualEntry: GasManualEntryPrompt | undefined;
-  const skipGas = options.skipGasConversion === true;
-  try {
-    const archiveMeta = await saveHccpGasCapacityUpload(hccpGasCapacity.content);
-    const pruned = await pruneHccpGasCapacityArchive(emsBatchDataDate);
-    gasConsumptionDate = reportDate;
-    if (skipGas) {
-      gasConversionSummary = ` HCCP Gas Capacity archived (${archiveMeta.filename}${pruned.length > 0 ? `; pruned ${pruned.join(", ")}` : ""}); gas conversion skipped.`;
-    } else {
-      const capacityTexts = await loadHccpGasCapacityCsvTextsForConsumption(
-        gasConsumptionDate,
-        hccpGasCapacity.content,
-      );
-      const allCapacityTexts = [
-        ...capacityTexts,
-        ...(options.capacitySupplementTexts ?? []),
-      ];
-      const outdoorAirTempC = outdoorAirTempFromDaily1Csv(rawCsvByLogicalId);
-      if (outdoorAirTempC === null) {
-        return {
-          ok: false,
-          status: 400,
-          body: {
-            error:
-              "Could not compute outdoor air temperature from CCP+HCCP Daily1 (column BY)",
-          },
-        };
-      }
-      const gasResult = await convertHccpGasMaster({
-        capacityCsvTexts: allCapacityTexts,
-        masterWorkbookPath: gasMasterPath,
-        consumptionDate: gasConsumptionDate,
-        outdoorAirTempC,
-      });
-      gasConversionSummary = ` Gas master ${gasConsumptionDate}: M1 ${gasResult.meter1}, M2 ${gasResult.meter2}, total ${gasResult.gasConsumptionUnits} units (archived ${archiveMeta.filename}${pruned.length > 0 ? `; pruned ${pruned.join(", ")}` : ""}).`;
-      gasManualEntry = {
-        consumptionDate: gasConsumptionDate,
-        required: true,
-      };
-    }
-  } catch (error) {
+  if (gasSettled.status === "rejected") {
+    const error = gasSettled.reason;
     if (error instanceof HccpGasConversionError) {
       return {
         ok: false,
@@ -379,12 +407,8 @@ export async function handleRawConversionUpload(
     return { ok: false, status: 400, body: { error: message } };
   }
 
-  const warnings = validateRawCsvBatch(
-    csvContents.map(({ logicalId, content }) => ({
-      filename: logicalId,
-      content,
-    })),
-  );
+  const gasConversionSummary = gasSettled.value.summary;
+  const gasManualEntry = gasSettled.value.gasManualEntry;
 
   clearDataStoreCache();
   revalidatePath("/");
@@ -417,6 +441,8 @@ export async function handleRawConversionUpload(
     logicalIds: uploadedIds,
     downloadableAfterWarnings,
     gasManualEntry,
+    reportDate,
+    latestDate: reportDate,
     message:
       warnings.length > 0
         ? `Processed raw batch for ${reportDate} (${warnings.length} validation warning(s)). Top_10 and Power_Solar updated.${skipGas ? " Gas conversion skipped." : " Gas meters updated."}${gasConversionSummary}${gasManualEntry ? " Enter gas occupancy in the dialog." : ""}`

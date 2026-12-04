@@ -297,7 +297,6 @@ async function handleUpload(form: FormData) {
     if (!outcome.ok) {
       return NextResponse.json(outcome.body, { status: outcome.status });
     }
-    const host = await getMasterSheetsHostStatus();
     return NextResponse.json({
       ok: true,
       mode: "raw",
@@ -306,8 +305,8 @@ async function handleUpload(form: FormData) {
       logicalIds: outcome.logicalIds,
       downloadableAfterWarnings: outcome.downloadableAfterWarnings,
       gasManualEntry: outcome.gasManualEntry ?? null,
-      latestDate: host.latestReportDate,
-      earliestDate: host.earliestDataDate,
+      latestDate: outcome.latestDate,
+      earliestDate: null,
       message: outcome.message,
     });
   }

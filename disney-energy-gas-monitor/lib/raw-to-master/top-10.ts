@@ -37,6 +37,8 @@ export interface Top10ConversionInput {
   rawCsvByLogicalId: Record<string, string>;
   masterWorkbookPath: string;
   feedInTariffPath: string;
+  /** When set, skips re-reading the feed-in workbook (Mode A runs Top_10 + Power_Solar in parallel). */
+  feedInLookup?: FeedInTariffLookup;
   replaceExisting?: boolean;
 }
 
@@ -148,8 +150,11 @@ export async function convertTop10Master(
   const hasSolar = rawDataRows.some(
     (r) => r.kind === "solar" && r.feedInTariffColumns.length > 0,
   );
-  const feedInBuffer = await readFile(input.feedInTariffPath);
-  const feedIn = FeedInTariffLookup.fromBuffer(feedInBuffer);
+  const feedIn = input.feedInLookup
+    ? input.feedInLookup
+    : FeedInTariffLookup.fromBuffer(
+        await readFile(input.feedInTariffPath),
+      );
   if (hasSolar) {
     try {
       feedIn.requireDataDate(input.dataDate);
