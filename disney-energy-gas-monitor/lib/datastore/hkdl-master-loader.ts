@@ -116,11 +116,15 @@ export async function loadHkdlMasterSheets(
   let top10: Top10WorkbookData | null = null;
   const solarInstallationRows: StoredSolarInstallationRow[] = [];
 
-  for (const { filePath, filename } of files) {
-    const kind = classifyHkdlWorkbook(filename);
-    if (kind === "unknown") continue;
+  const parsed = await Promise.all(
+    files
+      .filter(({ filename }) => classifyHkdlWorkbook(filename) !== "unknown")
+      .map(async ({ filePath, filename }) => ({
+        result: await loadHkdlWorkbook(filePath, filename),
+      })),
+  );
 
-    const result = await loadHkdlWorkbook(filePath, filename);
+  for (const { result } of parsed) {
     records.push(...result.records);
     mergeContexts(contexts, result.contexts);
     if (result.top10) {

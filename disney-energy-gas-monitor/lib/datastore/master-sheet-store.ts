@@ -35,16 +35,17 @@ interface MasterSheetCache {
 }
 
 async function canonicalMasterSheetsLatestMtimeMs(): Promise<number> {
-  let latest = 0;
-  for (const name of EXPECTED_MASTER_SHEET_FILES) {
-    try {
-      const info = await stat(path.join(MASTER_SHEETS_DIR, name));
-      latest = Math.max(latest, info.mtimeMs);
-    } catch {
-      // missing file
-    }
-  }
-  return latest;
+  const mtimes = await Promise.all(
+    EXPECTED_MASTER_SHEET_FILES.map(async (name) => {
+      try {
+        const info = await stat(path.join(MASTER_SHEETS_DIR, name));
+        return info.mtimeMs;
+      } catch {
+        return 0;
+      }
+    }),
+  );
+  return Math.max(0, ...mtimes);
 }
 
 function earliestDateFromRecords(records: EnergyRecord[]): string | null {
@@ -58,6 +59,7 @@ function earliestDateFromRecords(records: EnergyRecord[]): string | null {
 
 export class MasterSheetDataStore implements IDataStore {
   private cache: MasterSheetCache | null = null;
+  private loadPromise: Promise<MasterSheetCache> | null = null;
 
   async load(): Promise<MasterSheetCache> {
     const diskMtimeMs = await canonicalMasterSheetsLatestMtimeMs();
@@ -70,10 +72,22 @@ export class MasterSheetDataStore implements IDataStore {
       return this.cache;
     }
 
+    if (this.loadPromise) {
+      return this.loadPromise;
+    }
+
+    this.loadPromise = this.buildCache(diskMtimeMs).finally(() => {
+      this.loadPromise = null;
+    });
+    return this.loadPromise;
+  }
+
+  private async buildCache(diskMtimeMs: number): Promise<MasterSheetCache> {
     const files = await readdir(MASTER_SHEETS_DIR);
     const records: EnergyRecord[] = [];
     const contexts: Record<string, DailyContext> = {};
     const hkdlFiles: Array<{ filePath: string; filename: string }> = [];
+    const miscLoads: Promise<EnergyRecord[]>[] = [];
 
     for (const file of files) {
       const filePath = path.join(MASTER_SHEETS_DIR, file);
@@ -88,13 +102,19 @@ export class MasterSheetDataStore implements IDataStore {
           // Ignore duplicate workbooks saved under non-canonical names (common after manual copies).
           continue;
         }
-        records.push(...(await parseExcelFile(filePath)));
+        miscLoads.push(parseExcelFile(filePath));
       } else if (lower.endsWith(".csv")) {
-        records.push(...(await parseCsvFile(filePath)));
+        miscLoads.push(parseCsvFile(filePath));
       }
     }
 
-    const hkdlResult = await loadHkdlMasterSheets(hkdlFiles);
+    const [miscRecordSets, hkdlResult] = await Promise.all([
+      Promise.all(miscLoads),
+      loadHkdlMasterSheets(hkdlFiles),
+    ]);
+    for (const set of miscRecordSets) {
+      records.push(...set);
+    }
     records.push(...hkdlResult.records);
 
     for (const [date, context] of Object.entries(hkdlResult.contexts)) {
@@ -150,6 +170,7 @@ export class MasterSheetDataStore implements IDataStore {
 
   clearCache(): void {
     this.cache = null;
+    this.loadPromise = null;
   }
 }
 
@@ -178,5 +199,4 @@ export function getDataStore(): MasterSheetDataStore {
 
 export function clearDataStoreCache(): void {
   storeGlobal.__hkdlMasterSheetDataStore?.clearCache();
-  delete storeGlobal.__hkdlMasterSheetDataStore;
 }

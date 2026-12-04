@@ -41,11 +41,12 @@ async function loadStaticContextFile(): Promise<DailyContextFile> {
 
 export async function getDailyContext(date: string): Promise<DailyContext | null> {
   const store = getDataStore();
-  const [records, masterContexts, staticContexts] = await Promise.all([
-    store.getRecords(),
-    store.getDailyContexts(),
+  const [loaded, staticContexts] = await Promise.all([
+    store.load(),
     loadStaticContextFile(),
   ]);
+  const records = loaded.records;
+  const masterContexts = loaded.contexts;
 
   if (!hasDailyReportData(records, date)) {
     return null;

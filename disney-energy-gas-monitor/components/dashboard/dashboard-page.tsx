@@ -336,34 +336,37 @@ export function DashboardPage({
       setDataMaxDate(nextMax);
       setDefaultDate(nextMax);
       initialDailyContextRef.current = null;
-      setDataRefreshKey((key) => key + 1);
+
+      let energyQueryWillChange = false;
 
       if (timePreset === "day") {
         const shouldJumpToLatest =
           singleDay === previousMax || singleDay > nextMax;
         if (shouldJumpToLatest) {
           updateParams({ singleDay: nextMax, from: nextMax });
+          energyQueryWillChange = true;
         }
       } else if (timePreset === "month") {
         const monthMax = nextMax.slice(0, 7);
         if (selectedMonth > monthMax) {
           updateParams({ selectedMonth: monthMax });
+          energyQueryWillChange = true;
         }
       } else if (timePreset === "ytd") {
         const yearMax = nextMax.slice(0, 4);
         if (selectedYear > yearMax) {
           updateParams({ selectedYear: yearMax });
+          energyQueryWillChange = true;
         }
       }
 
-      if (!meta.skipServerRefresh) {
-        router.refresh();
+      if (!energyQueryWillChange) {
+        setDataRefreshKey((key) => key + 1);
       }
     },
     [
       dataMaxDate,
       dataMinDate,
-      router,
       selectedMonth,
       selectedYear,
       singleDay,

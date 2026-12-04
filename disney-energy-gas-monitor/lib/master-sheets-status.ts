@@ -39,21 +39,22 @@ export async function getMasterSheetsHostStatus(): Promise<MasterSheetsHostStatu
   const onDisk = await readdir(MASTER_SHEETS_DIR);
   const expectedSet = new Set<string>(EXPECTED_MASTER_SHEET_FILES);
 
-  const expected: MasterSheetFileStatus[] = [];
-  for (const name of EXPECTED_MASTER_SHEET_FILES) {
-    if (!onDisk.includes(name)) {
-      expected.push({ name, present: false });
-      continue;
-    }
-    const filePath = path.join(MASTER_SHEETS_DIR, name);
-    const info = await stat(filePath);
-    expected.push({
-      name,
-      present: true,
-      sizeBytes: info.size,
-      modifiedAt: info.mtime.toISOString(),
-    });
-  }
+  const onDiskSet = new Set(onDisk);
+  const expected = await Promise.all(
+    EXPECTED_MASTER_SHEET_FILES.map(async (name): Promise<MasterSheetFileStatus> => {
+      if (!onDiskSet.has(name)) {
+        return { name, present: false };
+      }
+      const filePath = path.join(MASTER_SHEETS_DIR, name);
+      const info = await stat(filePath);
+      return {
+        name,
+        present: true,
+        sizeBytes: info.size,
+        modifiedAt: info.mtime.toISOString(),
+      };
+    }),
+  );
 
   const extraSpreadsheetFiles = onDisk.filter(
     (name) => isSpreadsheet(name) && !expectedSet.has(name),
