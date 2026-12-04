@@ -35,8 +35,11 @@ export function queueTableRangePatch(
   tableRangePatches.set(key, entry);
 }
 
+/** Update table `ref` and nested `autoFilter ref` to the same A1:… range. */
 export function patchTableXmlRange(xml: string, rangeRef: string): string {
-  return xml.replace(/ref="A1:K\d+"/g, `ref="${rangeRef}"`);
+  return xml
+    .replace(/(<table\b[^>]*\bref=")[^"]+(")/, `$1${rangeRef}$2`)
+    .replace(/(<autoFilter\b[^>]*\bref=")[^"]+(")/, `$1${rangeRef}$2`);
 }
 
 async function readTableXmlFromBuffer(

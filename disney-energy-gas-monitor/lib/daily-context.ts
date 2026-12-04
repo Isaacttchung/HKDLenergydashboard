@@ -3,8 +3,12 @@ import path from "path";
 import { getDataStore } from "@/lib/datastore/master-sheet-store";
 import { hasDailyReportData } from "@/lib/reporting-date";
 
+import type { ParkOpenClose } from "@/lib/park-open-close";
+
 export interface DailyContext {
   reportTitle?: string;
+  /** Theme park open/close from Power_Solar Park sheet (Z attendance + AA remarks). */
+  parkOpenClose?: ParkOpenClose;
   outdoorTempC?: number;
   ballroomUtilizationPct?: number;
   hotelOccupancyPct?: number;

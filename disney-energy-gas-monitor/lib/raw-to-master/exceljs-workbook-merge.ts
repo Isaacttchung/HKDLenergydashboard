@@ -15,6 +15,10 @@ import {
   patchWorksheetAutoFilterGrowRowsOnly,
   removeWorksheetAutoFilter,
 } from "@/lib/raw-to-master/exceljs-worksheet-autofilter";
+import {
+  isPowerSolarMasterWorkbook,
+  patchPowerSolarHostedTableRanges,
+} from "@/lib/raw-to-master/exceljs-power-solar-tables";
 import { GAS_METER_SHEET_NAME } from "@/lib/raw-to-master/hccp-gas";
 import {
   dropWorksheetCellsFromColumn,
@@ -244,6 +248,14 @@ export async function mergeWorkbookFromPristine(
   }
 
   editedSheetNames.delete(key);
+
+  if (
+    isPowerSolarMasterWorkbook(key) &&
+    [...edited].some((n) => POWER_SOLAR_DATA_SHEETS.has(n))
+  ) {
+    const sheetPaths = await sheetNameToWorksheetPath(out);
+    await patchPowerSolarHostedTableRanges(out, sheetPaths);
+  }
 
   return Buffer.from(
     await out.generateAsync({

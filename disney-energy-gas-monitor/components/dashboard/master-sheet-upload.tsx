@@ -707,8 +707,10 @@ export function MasterSheetUpload({ onUploadSuccess }: MasterSheetUploadProps) {
             files
           </summary>
           <p className="mt-2 text-xs leading-snug text-slate-500">
-            Drop all four updated Excel masters together. They replace the files
-            in <code className="text-xs">data/master-sheets</code>.
+            Upload one to four masters to fix the current host date, or all four
+            to roll forward to a newer EMS day. Each file must still include every
+            date through the host latest — shorter workbooks are rejected so newer
+            days are not wiped.
           </p>
           <ul className={cn("mt-3", uploadFileListClass)}>
             {EXPECTED_MASTER_SHEET_FILES.map((name) => (

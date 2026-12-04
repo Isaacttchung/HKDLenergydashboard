@@ -42,14 +42,26 @@ export function normalizeRawFilenameKey(filename: string): string {
   return stem;
 }
 
+/**
+ * EMS exports sometimes omit the `_1` suffix on substation CSVs (e.g. `SS200_TxA.csv`
+ * vs canonical `SS200_TxA_1`).
+ */
+function resolveCanonicalRawLogicalId(key: string): RawLogicalId | null {
+  if (RAW_LOGICAL_ID_SET.has(key)) {
+    return key as RawLogicalId;
+  }
+  const withChannelSuffix = `${key}_1`;
+  if (RAW_LOGICAL_ID_SET.has(withChannelSuffix)) {
+    return withChannelSuffix as RawLogicalId;
+  }
+  return null;
+}
+
 export function resolveRawLogicalId(
   uploadedFilename: string,
 ): RawLogicalId | null {
   const key = normalizeRawFilenameKey(uploadedFilename);
-  if (RAW_LOGICAL_ID_SET.has(key)) {
-    return key as RawLogicalId;
-  }
-  return null;
+  return resolveCanonicalRawLogicalId(key);
 }
 
 export function isRawCsvFilename(filename: string): boolean {

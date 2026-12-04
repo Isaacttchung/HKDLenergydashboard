@@ -4,7 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   isExpectedMasterSheetFilename,
   MASTER_SHEETS_DIR,
+  type ExpectedMasterSheetFile,
 } from "@/lib/master-sheets-config";
+import { masterSheetDownloadFilename } from "@/lib/master-sheet-download-filename";
 import { resolveDateSnapshotPath } from "@/lib/upload/date-snapshot-store";
 import { isRawDownloadId } from "@/lib/upload/is-raw-download-id";
 import { resolveStagedRawFilePath } from "@/lib/upload/resolve-staged-raw-file";
@@ -118,6 +120,11 @@ export async function GET(request: NextRequest) {
   }
 
   const basename = path.basename(filePath);
+  const attachmentName =
+    kind === "master" && isExpectedMasterSheetFilename(id)
+      ? masterSheetDownloadFilename(id as ExpectedMasterSheetFile)
+      : basename;
+
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": contentTypeForDownload(
@@ -125,7 +132,7 @@ export async function GET(request: NextRequest) {
         id,
         basename,
       ),
-      "Content-Disposition": `attachment; filename="${basename}"`,
+      "Content-Disposition": `attachment; filename="${attachmentName}"`,
     },
   });
 }

@@ -1,3 +1,5 @@
+import { masterSheetDownloadLabel } from "@/lib/master-sheet-download-filename";
+import type { ExpectedMasterSheetFile } from "@/lib/expected-master-sheet-files";
 import type { RawCsvWarning } from "@/lib/raw-csv-validation";
 import { POWER_SOLAR_MASTER_FILENAME } from "@/lib/raw-to-master/power-solar";
 import { RAW_CONVERSION_FEED_IN_MASTER } from "@/lib/upload/batch-classifier";
@@ -56,7 +58,7 @@ export function buildDownloadableAfterWarnings(
       items.push({
         kind: "master",
         id: name,
-        label: name,
+        label: masterSheetDownloadLabel(name as ExpectedMasterSheetFile),
         downloadUrl: buildDownloadUrl("master", name),
       });
     }

@@ -484,12 +484,12 @@ export async function renderDailyReportPdf(
     const powerCols: TableColumn[] = [
       { label: "Area", width: 88 },
       {
-        label: "Previous year daily usage (kWh) [Park OPEN]",
+        label: `Previous year daily usage (kWh) ${payload.priorYearParkOpenCloseLabel}`,
         width: 142,
         align: "right",
       },
       {
-        label: "Current year daily usage (kWh) [Park OPEN]",
+        label: `Current year daily usage (kWh) ${payload.currentYearParkOpenCloseLabel}`,
         width: 142,
         align: "right",
       },

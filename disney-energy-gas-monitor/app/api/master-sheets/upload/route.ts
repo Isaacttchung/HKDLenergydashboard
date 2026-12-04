@@ -28,6 +28,10 @@ import {
   readHccpGasCapacitySupplements,
 } from "@/lib/upload/extract-hccp-gas-from-form";
 import {
+  validatePartialMasterUpload,
+  type MasterUploadFile,
+} from "@/lib/upload/partial-master-upload-guard";
+import {
   GAS_CAPACITY_PREFLIGHT_CODE,
   parseSkipGasConversion,
   preflightHccpGasCapacityForConsumption,
@@ -308,6 +312,64 @@ async function handleUpload(form: FormData) {
     });
   }
 
+  if (classification.kind !== "master_replace") {
+    return NextResponse.json(
+      { error: "Internal error: expected master replace batch" },
+      { status: 500 },
+    );
+  }
+
+  const masterUploads: MasterUploadFile[] = [];
+  const skipped: Array<{ name: string; reason: string }> = [];
+
+  for (const entry of files) {
+    if (!(entry instanceof File)) continue;
+
+    const safeName = sanitizeFilename(entry.name);
+    if (!safeName) {
+      skipped.push({ name: entry.name, reason: "Invalid filename" });
+      continue;
+    }
+    const canonicalName = resolveExpectedMasterSheetFilename(safeName);
+    if (!canonicalName) {
+      skipped.push({
+        name: safeName,
+        reason:
+          "Not recognized as one of the four HKDL master sheets (check name matches gas, solar, power, or top 10)",
+      });
+      continue;
+    }
+    if (!classification.masters.includes(canonicalName)) {
+      continue;
+    }
+    if (entry.size > MAX_BYTES) {
+      skipped.push({ name: safeName, reason: "File too large (max 40 MB)" });
+      continue;
+    }
+
+    masterUploads.push({
+      canonical: canonicalName,
+      buffer: Buffer.from(await entry.arrayBuffer()),
+    });
+  }
+
+  if (masterUploads.length === 0) {
+    return NextResponse.json(
+      { error: "No master workbooks were recognized", skipped },
+      { status: 400 },
+    );
+  }
+
+  const hostBefore = await getMasterSheetsHostStatus();
+  const partialReject = await validatePartialMasterUpload({
+    hostLatestDate: hostBefore.latestReportDate,
+    files: masterUploads,
+    isFullBatch: !classification.isPartial,
+  });
+  if (partialReject) {
+    return NextResponse.json(partialReject, { status: 400 });
+  }
+
   const incomingDate = await extractMasterBatchDataDate(files);
   const duplicate = await checkDuplicateUploadDate({
     incomingDate,
@@ -327,50 +389,28 @@ async function handleUpload(form: FormData) {
   await mkdir(MASTER_SHEETS_DIR, { recursive: true });
 
   const saved: string[] = [];
-  const skipped: Array<{ name: string; reason: string }> = [];
-  const writtenMasters = new Set<string>();
 
-  for (const entry of files) {
-    if (!(entry instanceof File)) continue;
-
-    const safeName = sanitizeFilename(entry.name);
-    if (!safeName) {
-      skipped.push({ name: entry.name, reason: "Invalid filename" });
-      continue;
-    }
-    const canonicalName = resolveExpectedMasterSheetFilename(safeName);
-    if (!canonicalName) {
-      skipped.push({
-        name: safeName,
-        reason:
-          "Not recognized as one of the four HKDL master sheets (check name matches gas, solar, power, or top 10)",
-      });
-      continue;
-    }
-    if (entry.size > MAX_BYTES) {
-      skipped.push({ name: safeName, reason: "File too large (max 40 MB)" });
-      continue;
-    }
-
-    const buffer = Buffer.from(await entry.arrayBuffer());
-    await writeFile(path.join(MASTER_SHEETS_DIR, canonicalName), buffer);
-    writtenMasters.add(canonicalName);
+  for (const { canonical, buffer } of masterUploads) {
+    await writeFile(path.join(MASTER_SHEETS_DIR, canonical), buffer);
+    const originalName = files.find(
+      (f) => resolveExpectedMasterSheetFilename(f.name) === canonical,
+    )?.name;
+    const safeName = originalName
+      ? sanitizeFilename(originalName)
+      : canonical;
     saved.push(
-      canonicalName === safeName
-        ? canonicalName
-        : `${safeName} → ${canonicalName}`,
+      safeName && safeName !== canonical
+        ? `${safeName} → ${canonical}`
+        : canonical,
     );
   }
 
-  const missingMasters = EXPECTED_MASTER_SHEET_FILES.filter(
-    (m) => !writtenMasters.has(m),
-  );
-  if (missingMasters.length > 0 || skipped.length > 0) {
+  if (skipped.length > 0) {
     return NextResponse.json(
       {
-        error: "Incomplete master batch (all four canonical workbooks required)",
-        missing: missingMasters,
+        error: "Some files were skipped",
         skipped,
+        saved,
       },
       { status: 400 },
     );
@@ -385,9 +425,14 @@ async function handleUpload(form: FormData) {
 
   const host = await getMasterSheetsHostStatus();
 
+  const partialNote = classification.isPartial
+    ? ` (${saved.length} of ${EXPECTED_MASTER_SHEET_FILES.length} masters)`
+    : "";
+
   return NextResponse.json({
     ok: true,
     mode: "master",
+    partial: classification.isPartial,
     saved,
     warnings: [],
     downloadableAfterWarnings: [],
@@ -398,7 +443,7 @@ async function handleUpload(form: FormData) {
     extraSpreadsheetFiles: host.extraSpreadsheetFiles,
     message:
       host.latestReportDate != null
-        ? `Master sheets updated on the host PC. Latest EMS report date is now ${host.latestReportDate}.`
-        : "Master sheets updated on the host PC.",
+        ? `Master sheets updated on the host PC${partialNote}. Latest EMS report date is now ${host.latestReportDate}.`
+        : `Master sheets updated on the host PC${partialNote}.`,
   });
 }

@@ -32,4 +32,18 @@ describe("resolveRawLogicalId", () => {
     assert.equal(isHccpGasCapacityCsvFilename("HCCP_Gas_Capacity_dd5f.csv"), true);
     assert.equal(isHccpGasCapacityCsvFilename("HCCP Gas Capacity.csv"), true);
   });
+
+  it("maps SS200_TxA without _1 suffix to SS200_TxA_1", () => {
+    assert.equal(resolveRawLogicalId("SS200_TxA.csv"), "SS200_TxA_1");
+    assert.equal(
+      resolveRawLogicalId("SS200_TxA_20261027040135_19aa.csv"),
+      "SS200_TxA_1",
+    );
+    assert.equal(resolveRawLogicalId("SS200_TxA_1.csv"), "SS200_TxA_1");
+  });
+
+  it("maps other EMS CSVs that drop optional _1 channel suffix", () => {
+    assert.equal(resolveRawLogicalId("SS201_TxB.csv"), "SS201_TxB_1");
+    assert.equal(resolveRawLogicalId("SS207_TxA.csv"), "SS207_TxA");
+  });
 });

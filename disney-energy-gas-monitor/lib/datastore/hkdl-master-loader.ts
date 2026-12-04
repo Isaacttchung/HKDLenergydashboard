@@ -3,6 +3,7 @@ import * as XLSX from "xlsx";
 import type { DailyContext } from "@/lib/daily-context";
 import type { EnergyRecord } from "@/lib/types";
 import { parseHkdlGasWorkbook } from "@/lib/datastore/parsers/hkdl-gas-parser";
+import { parseHkdlPowerParkContexts } from "@/lib/datastore/parsers/hkdl-power-park-context";
 import { parseHkdlPowerWorkbook } from "@/lib/datastore/parsers/hkdl-power-parser";
 import {
   parseHkdlSolarWorkbook,
@@ -95,7 +96,8 @@ export async function loadHkdlWorkbook(
     }
     case "power": {
       const records = parseHkdlPowerWorkbook(workbook);
-      return { records, contexts: {} };
+      const contexts = parseHkdlPowerParkContexts(workbook);
+      return { records, contexts };
     }
     case "top10": {
       const top10 = parseHkdlTop10Workbook(workbook);

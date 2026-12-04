@@ -27,9 +27,15 @@ export type UploadBatchKind =
   | "master_replace"
   | "mobile_fuels";
 
-export interface UploadBatchClassification {
-  kind: UploadBatchKind;
+export interface MasterReplaceBatchClassification {
+  kind: "master_replace";
+  masters: ExpectedMasterSheetFile[];
+  isPartial: boolean;
 }
+
+export type UploadBatchClassification =
+  | { kind: Exclude<UploadBatchKind, "master_replace"> }
+  | MasterReplaceBatchClassification;
 
 export interface UploadBatchRejection {
   kind: "invalid";
@@ -233,7 +239,11 @@ export function classifyUploadBatch(filenames: string[]): UploadBatchOutcome {
         error: `Master replace requires exactly ${EXPECTED_MASTER_SHEET_FILES.length} workbooks, received ${effectiveFilenames.length}.`,
       };
     }
-    return { kind: "master_replace" };
+    return {
+      kind: "master_replace",
+      masters: [...EXPECTED_MASTER_SHEET_FILES],
+      isPartial: false,
+    };
   }
 
   if (rawCount > 0 || masterCanonical.size > 0 || hccpGasCapacityCsvCount > 0) {
@@ -303,11 +313,9 @@ export function classifyUploadBatch(filenames: string[]): UploadBatchOutcome {
 
   if (masterCanonical.size > 0 && rawCount === 0 && missingMasters.length > 0) {
     return {
-      kind: "invalid",
-      error: "Incomplete master batch (all four canonical workbooks required)",
-      missing: missingMasters,
-      uploaded: [...masterCanonical],
-      requiredCount: EXPECTED_MASTER_SHEET_FILES.length,
+      kind: "master_replace",
+      masters: [...masterCanonical],
+      isPartial: true,
     };
   }
 

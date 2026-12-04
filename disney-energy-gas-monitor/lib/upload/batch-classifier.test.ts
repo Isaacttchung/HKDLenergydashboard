@@ -17,12 +17,19 @@ describe("classifyUploadBatch", () => {
     assert.equal(result.kind, "master_replace");
   });
 
-  it("rejects partial master batch", () => {
+  it("accepts partial master batch (1–4 workbooks)", () => {
     const result = classifyUploadBatch([EXPECTED_MASTER_SHEET_FILES[0]]);
-    assert.equal(result.kind, "invalid");
-    if (result.kind === "invalid") {
-      assert.match(result.error, /four/i);
-      assert.ok(result.missing?.length);
+    assert.equal(result.kind, "master_replace");
+    if (result.kind === "master_replace") {
+      assert.equal(result.isPartial, true);
+      assert.deepEqual(result.masters, [EXPECTED_MASTER_SHEET_FILES[0]]);
+    }
+  });
+
+  it("marks full master batch as not partial", () => {
+    const result = classifyUploadBatch([...EXPECTED_MASTER_SHEET_FILES]);
+    if (result.kind === "master_replace") {
+      assert.equal(result.isPartial, false);
     }
   });
 

@@ -27,6 +27,10 @@ import {
 } from "@/lib/daily-report/yoy";
 import { hasDailyReportData, hasResortGasReading } from "@/lib/reporting-date";
 import type { DailyContext } from "@/lib/daily-context";
+import {
+  formatParkOpenCloseBracket,
+  type ParkOpenClose,
+} from "@/lib/park-open-close";
 import type {
   CcpComparisonChart,
   DailyBreakdown,
@@ -60,6 +64,8 @@ export interface DailyReportPayload {
   yoySentence: string | null;
   yoyChangePct: number | null;
   powerComparisonRows: PowerComparisonRow[];
+  priorYearParkOpenCloseLabel: string;
+  currentYearParkOpenCloseLabel: string;
   hotelsTable: { dhh: number; dlh: number; del: number };
   parkVsHotelChart: ParkVsHotelChart;
   hotelsKwhChart: HotelsKwhChart;
@@ -137,6 +143,11 @@ export async function buildDailyReportPayload(
   const top10BuildingChart =
     buildTop10BuildingChart(top10Data?.meters, timePreset, from, to) ?? null;
 
+  const priorYearParkOpenClose: ParkOpenClose =
+    priorContext?.parkOpenClose ?? "OPEN";
+  const currentYearParkOpenClose: ParkOpenClose =
+    context?.parkOpenClose ?? "OPEN";
+
   return {
     date,
     dateLabel: formatReportDate(date),
@@ -158,6 +169,12 @@ export async function buildDailyReportPayload(
     yoySentence: yoyPct != null ? buildResortYoYSentence(yoyPct) : null,
     yoyChangePct: yoyPct,
     powerComparisonRows: buildPowerComparisonRows(breakdown, priorBreakdown),
+    priorYearParkOpenCloseLabel: formatParkOpenCloseBracket(
+      priorYearParkOpenClose,
+    ),
+    currentYearParkOpenCloseLabel: formatParkOpenCloseBracket(
+      currentYearParkOpenClose,
+    ),
     hotelsTable: {
       dhh: breakdown.dhh,
       dlh: breakdown.dlh,

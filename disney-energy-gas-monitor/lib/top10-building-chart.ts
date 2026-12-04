@@ -12,6 +12,7 @@ import {
 } from "date-fns";
 import type { Top10MeterSeries } from "@/lib/datastore/parsers/hkdl-top10-parser";
 import { filterTop10EligibleMeters } from "@/lib/top10-exclusions";
+import { aggregateTop10MetersByLocation } from "@/lib/top10-location-aggregate";
 import type {
   ParkVsHotelChartGranularity,
   Top10BuildingChart,
@@ -273,7 +274,9 @@ export function buildTop10BuildingChart(
     return null;
   }
 
-  const eligibleMeters = filterTop10EligibleMeters(top10);
+  const eligibleMeters = aggregateTop10MetersByLocation(
+    filterTop10EligibleMeters(top10),
+  );
   if (eligibleMeters.length === 0) {
     return null;
   }

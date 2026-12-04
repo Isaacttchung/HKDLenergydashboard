@@ -1,8 +1,7 @@
 import * as XLSX from "xlsx";
 import Papa from "papaparse";
-import { resolveExpectedMasterSheetFilename } from "@/lib/master-sheets-config";
-import { parseHkdlTop10Workbook } from "@/lib/datastore/parsers/hkdl-top10-parser";
 import { dailyReportDateFromEmsBatchDataDate } from "@/lib/hkdl-daily-report-date";
+export { extractMasterBatchDataDate } from "@/lib/upload/extract-workbook-latest-date";
 import { isRawCsvFilename, resolveRawLogicalId } from "@/lib/raw-data-config";
 
 /** Parse EMS `Timestamp` cell to YYYY-MM-DD. */
@@ -33,23 +32,6 @@ export function extractRawBatchDataDate(csvTexts: string[]): string | null {
     else if (expected !== date) return null;
   }
   return expected;
-}
-
-/** Latest report date column in uploaded Top 10 workbook (mode B). */
-export async function extractMasterBatchDataDate(
-  files: File[],
-): Promise<string | null> {
-  const top10 = files.find((f) => {
-    const canonical = resolveExpectedMasterSheetFilename(f.name);
-    return canonical === "HKDL_Top_10.xlsx";
-  });
-  if (!top10) return null;
-
-  const buffer = Buffer.from(await top10.arrayBuffer());
-  const workbook = XLSX.read(buffer, { type: "buffer" });
-  const parsed = parseHkdlTop10Workbook(workbook);
-  if (parsed.dates.length === 0) return null;
-  return parsed.dates.reduce((max, d) => (d > max ? d : max), parsed.dates[0]);
 }
 
 export async function extractRawBatchDataDateFromFiles(

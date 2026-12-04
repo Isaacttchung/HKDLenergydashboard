@@ -19,7 +19,11 @@ import {
 
 const expectedMasterSheetSet = new Set<string>(EXPECTED_MASTER_SHEET_FILES);
 
+/** Bump when master parse shape changes (invalidates in-memory cache without file mtime change). */
+const MASTER_CACHE_VERSION = 2;
+
 interface MasterSheetCache {
+  cacheVersion: number;
   records: EnergyRecord[];
   contexts: Record<string, DailyContext>;
   top10: Top10WorkbookData | null;
@@ -59,6 +63,7 @@ export class MasterSheetDataStore implements IDataStore {
     const diskMtimeMs = await canonicalMasterSheetsLatestMtimeMs();
     if (
       this.cache &&
+      this.cache.cacheVersion === MASTER_CACHE_VERSION &&
       this.cache.sourceModifiedAtMs >= diskMtimeMs &&
       this.cache.solarInstallationIndex !== undefined
     ) {
@@ -101,6 +106,7 @@ export class MasterSheetDataStore implements IDataStore {
     const latestDate = latestDailyReportDate(records);
 
     this.cache = {
+      cacheVersion: MASTER_CACHE_VERSION,
       records,
       contexts,
       top10: hkdlResult.top10,
